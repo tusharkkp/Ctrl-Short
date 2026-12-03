@@ -6,14 +6,23 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { User } from '../types/api';
-import { getStoredUser, getStoredToken, signIn as apiSignIn, signUp as apiSignUp, signOut as apiSignOut } from '../lib/api/auth';
+import {
+  confirmSignUp as apiConfirmSignUp,
+  getStoredUser,
+  getStoredToken,
+  signIn as apiSignIn,
+  signUp as apiSignUp,
+  signOut as apiSignOut,
+  type SignUpResponse,
+} from '../lib/api/auth';
 
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<SignUpResponse>;
+  confirmSignUp: (email: string, password: string, confirmationCode: string) => Promise<void>;
   signOut: () => void;
 }
 
@@ -43,6 +52,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (response.user) {
       setUser(response.user);
     }
+    return response;
+  };
+
+  const confirmSignUp = async (email: string, password: string, confirmationCode: string) => {
+    await apiConfirmSignUp(email, confirmationCode);
+    const session = await apiSignIn(email, password);
+    setUser(session.user);
   };
 
   const signOut = () => {
@@ -58,6 +74,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         signIn,
         signUp,
+        confirmSignUp,
         signOut,
       }}
     >
