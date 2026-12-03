@@ -236,6 +236,9 @@ export class CtrlShortStack extends cdk.Stack {
     const signinResource = authResource.addResource('signin');
     signinResource.addMethod('POST', lambdaApiIntegration);
 
+    const confirmResource = authResource.addResource('confirm');
+    confirmResource.addMethod('POST', lambdaApiIntegration);
+
     // /urls routes (Authenticated inside Lambda via authenticateRequest)
     const urlsResource = api.root.addResource('urls');
     urlsResource.addMethod('GET', lambdaApiIntegration);
