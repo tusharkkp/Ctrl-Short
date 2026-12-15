@@ -64,7 +64,7 @@ export async function handler(event: APIGatewayEvent) {
   // Check expiration
   if (urlItem.expiresAt) {
     const nowSeconds = Math.floor(Date.now() / 1000);
-    if (nowSeconds > urlItem.expiresAt) {
+    if (nowSeconds >= urlItem.expiresAt) {
       return {
         statusCode: 410,
         headers: { 'Content-Type': 'application/json' },
