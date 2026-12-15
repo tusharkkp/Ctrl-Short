@@ -13,6 +13,7 @@ export interface SignUpResponse {
   message: string;
   token?: string;
   user?: User;
+  confirmationRequired?: boolean;
 }
 
 /**
@@ -44,6 +45,17 @@ export async function signIn(email: string, password: string): Promise<AuthSessi
   setStoredToken(session.token);
   setStoredUser(session.user);
   return session;
+}
+
+/**
+ * Confirms an account created through Cognito. A separate sign-in call is made
+ * afterwards so the password never needs to be sent to this endpoint twice.
+ */
+export async function confirmSignUp(email: string, confirmationCode: string): Promise<void> {
+  await apiFetch<{ message: string }>('/auth/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ email, confirmationCode }),
+  });
 }
 
 /**

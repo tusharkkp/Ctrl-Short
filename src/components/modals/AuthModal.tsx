@@ -18,16 +18,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   initialMode = 'signin',
 }) => {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, confirmSignUp } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmationCode, setConfirmationCode] = useState('');
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     setMode(initialMode);
     setError(null);
+    setAwaitingConfirmation(false);
+    setConfirmationCode('');
   }, [initialMode, isOpen]);
 
   if (!isOpen) return null;
@@ -48,8 +52,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      if (mode === 'signup') {
-        await signUp(email, password);
+      if (awaitingConfirmation) {
+        await confirmSignUp(email, password, confirmationCode);
+      } else if (mode === 'signup') {
+        const response = await signUp(email, password);
+        if (response.confirmationRequired) {
+          setAwaitingConfirmation(true);
+          return;
+        }
       } else {
         await signIn(email, password);
       }
@@ -134,10 +144,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         <h2 id="auth-modal-title" className="text-xl font-medium mb-1">
-          {mode === 'signin' ? 'Welcome back' : 'Create developer account'}
+          {awaitingConfirmation ? 'Confirm your email' : mode === 'signin' ? 'Welcome back' : 'Create developer account'}
         </h2>
         <p className="text-xs text-white/60 mb-5">
-          {mode === 'signin'
+          {awaitingConfirmation
+            ? 'Enter the confirmation code sent to your email address.'
+            : mode === 'signin'
             ? 'Access your link command center and live analytics.'
             : 'Start shortening links with sub-millisecond edge latency.'}
         </p>
@@ -149,7 +161,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
+          {!awaitingConfirmation && <div>
             <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-mono">
               Email Address
             </label>
@@ -161,9 +173,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               required
               className="w-full px-3.5 py-2.5 bg-white/5 border border-white/15 rounded-lg text-sm text-white placeholder-white/30 focus:outline-none focus:border-white transition-colors"
             />
-          </div>
+          </div>}
 
-          <div>
+          {!awaitingConfirmation && <div>
             <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-mono">
               Password
             </label>
@@ -176,30 +188,47 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               minLength={8}
               className="w-full px-3.5 py-2.5 bg-white/5 border border-white/15 rounded-lg text-sm text-white placeholder-white/30 focus:outline-none focus:border-white transition-colors"
             />
-          </div>
+          </div>}
+
+          {awaitingConfirmation && (
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-mono">
+                Confirmation Code
+              </label>
+              <input
+                type="text"
+                value={confirmationCode}
+                onChange={(e) => setConfirmationCode(e.target.value)}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                className="w-full px-3.5 py-2.5 bg-white/5 border border-white/15 rounded-lg text-sm text-white placeholder-white/30 focus:outline-none focus:border-white transition-colors"
+              />
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={isSubmitting}
             className="w-full py-2.5 px-4 bg-white text-black hover:bg-white/90 font-medium rounded-full text-sm transition-all disabled:opacity-50 mt-2 cursor-pointer"
           >
-            {isSubmitting ? 'Authenticating...' : mode === 'signin' ? 'Sign In' : 'Create Account'}
+            {isSubmitting ? 'Authenticating...' : awaitingConfirmation ? 'Confirm Account' : mode === 'signin' ? 'Sign In' : 'Create Account'}
           </button>
 
-          <div className="relative flex py-2 items-center">
+          {!awaitingConfirmation && <div className="relative flex py-2 items-center">
             <div className="flex-grow border-t border-white/10"></div>
             <span className="flex-shrink mx-3 text-white/40 text-xs">or</span>
             <div className="flex-grow border-t border-white/10"></div>
-          </div>
+          </div>}
 
-          <button
+          {!awaitingConfirmation && <button
             type="button"
             onClick={handleDevLogin}
             disabled={isSubmitting}
             className="w-full py-2 px-4 bg-transparent border border-white/25 text-white/80 hover:text-white hover:border-white text-xs font-mono rounded-full transition-colors cursor-pointer"
           >
             ⚡ Continue as Guest Developer
-          </button>
+          </button>}
         </form>
       </div>
     </div>

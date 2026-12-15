@@ -15,7 +15,14 @@ import {
 } from '../lib/dynamodb';
 import { generateShortCode, validateCustomAlias } from '../lib/short-code';
 import { validateExpiration, validateUrl } from '../lib/validator';
-import { authenticateRequest } from '../lib/auth';
+import {
+  authenticateRequest,
+  AuthServiceError,
+  confirmCognitoSignUp,
+  isLocalDevelopment,
+  signInWithCognito,
+  signUpWithCognito,
+} from '../lib/auth';
 import { CreateUrlRequest, UpdateUrlRequest, UrlItem } from '../types';
 
 interface APIGatewayEvent {
@@ -75,6 +82,15 @@ function jsonResponse(statusCode: number, data: unknown) {
   };
 }
 
+function authErrorResponse(error: unknown) {
+  if (error instanceof AuthServiceError) {
+    return jsonResponse(error.statusCode, {
+      error: { code: error.code, message: error.message },
+    });
+  }
+  throw error;
+}
+
 export async function handler(event: APIGatewayEvent) {
   const method = (
     event.requestContext?.http?.method ||
@@ -107,18 +123,56 @@ export async function handler(event: APIGatewayEvent) {
       });
     }
 
-    const token = `dev-token-${email}`;
-    const user = {
-      id: `usr_${crypto.createHash('md5').update(email).digest('hex').slice(0, 12)}`,
-      email,
-      createdAt: new Date().toISOString(),
-    };
+    if (isLocalDevelopment()) {
+      const token = `dev-token-${email}`;
+      const user = {
+        id: `usr_${crypto.createHash('md5').update(email).digest('hex').slice(0, 12)}`,
+        email,
+        createdAt: new Date().toISOString(),
+      };
+      return jsonResponse(201, { message: 'Account created successfully.', token, user });
+    }
 
-    return jsonResponse(201, {
-      message: 'Account created successfully.',
-      token,
-      user,
-    });
+    try {
+      const { confirmationRequired } = await signUpWithCognito(email, password);
+      return jsonResponse(201, {
+        message: confirmationRequired
+          ? 'Account created. Check your email for a confirmation code.'
+          : 'Account created successfully. You can now sign in.',
+        confirmationRequired,
+      });
+    } catch (error) {
+      return authErrorResponse(error);
+    }
+  }
+
+  // Public Auth Endpoint: POST /auth/confirm
+  if (method === 'POST' && (path === '/auth/confirm' || path.endsWith('/auth/confirm'))) {
+    let body: { email?: string; confirmationCode?: string };
+    try {
+      body = JSON.parse(event.body || '{}');
+    } catch {
+      return jsonResponse(400, {
+        error: { code: 'BAD_REQUEST', message: 'Malformed JSON payload.' },
+      });
+    }
+
+    if (!body.email || !body.confirmationCode) {
+      return jsonResponse(400, {
+        error: { code: 'BAD_REQUEST', message: 'Email and confirmation code are required.' },
+      });
+    }
+
+    if (isLocalDevelopment()) {
+      return jsonResponse(200, { message: 'Account confirmed.' });
+    }
+
+    try {
+      await confirmCognitoSignUp(body.email, body.confirmationCode);
+      return jsonResponse(200, { message: 'Account confirmed. You can now sign in.' });
+    } catch (error) {
+      return authErrorResponse(error);
+    }
   }
 
   // Public Auth Endpoints: POST /auth/signin
@@ -139,17 +193,29 @@ export async function handler(event: APIGatewayEvent) {
       });
     }
 
-    const token = `dev-token-${email}`;
-    const user = {
-      id: `usr_${crypto.createHash('md5').update(email).digest('hex').slice(0, 12)}`,
-      email,
-      createdAt: new Date().toISOString(),
-    };
+    if (isLocalDevelopment()) {
+      const token = `dev-token-${email}`;
+      const user = {
+        id: `usr_${crypto.createHash('md5').update(email).digest('hex').slice(0, 12)}`,
+        email,
+        createdAt: new Date().toISOString(),
+      };
+      return jsonResponse(200, { token, user });
+    }
 
-    return jsonResponse(200, {
-      token,
-      user,
-    });
+    try {
+      const session = await signInWithCognito(email, password);
+      return jsonResponse(200, {
+        token: session.token,
+        user: {
+          id: session.user.userId,
+          email: session.user.email,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    } catch (error) {
+      return authErrorResponse(error);
+    }
   }
 
   // 1. Authenticate Protected Requests
